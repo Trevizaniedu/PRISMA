@@ -14,6 +14,7 @@ export function CreateCourseScreen({
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('Programação');
   const [description, setDescription] = useState('');
+  const [price, setPrice] = useState('0');
 
   const [isCreating, setIsCreating] = useState(false);
 
@@ -33,6 +34,12 @@ export function CreateCourseScreen({
       return;
     }
 
+    const parsedPrice = Number(price.replace(',', '.'));
+    if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+      alert('Informe um preço válido, igual ou maior que zero.');
+      return;
+    }
+
     if (!userId) {
       alert(
         'Não foi possível identificar o professor logado.'
@@ -49,6 +56,7 @@ export function CreateCourseScreen({
         category: category.trim(),
         description: description.trim(),
         teacher_id: userId,
+        price_cents: Math.round(parsedPrice * 100),
       });
 
     if (error) {
@@ -167,6 +175,26 @@ export function CreateCourseScreen({
                   Tecnologia
                 </option>
               </select>
+            </div>
+
+            <div>
+              <label className="block text-gray-300 mb-2 font-medium text-sm">
+                Preço do curso (R$)
+              </label>
+
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={price}
+                onChange={(e) => setPrice(e.target.value)}
+                placeholder="0,00"
+                className="w-full px-4 py-3 rounded-xl bg-[#0b0e13] border border-gray-700 text-white focus:border-blue-500 focus:outline-none transition"
+                disabled={isCreating}
+              />
+              <p className="text-gray-500 text-xs mt-2">
+                Use R$ 0,00 para disponibilizar o curso gratuitamente.
+              </p>
             </div>
 
             {/* DESCRIÇÃO */}

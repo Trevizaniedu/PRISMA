@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
+import {
+  createLessonVideoPlaybackUrl,
+  downloadLessonAttachment,
+  LessonAttachment,
+} from '../../lib/platform';
 
 interface LessonPlayerScreenProps {
   courseTitle: string;
@@ -32,6 +37,8 @@ export function LessonPlayerScreen({
   const [errorMessage, setErrorMessage] = useState('');
   const [isCompleted, setIsCompleted] = useState(false);
   const [savingProgress, setSavingProgress] = useState(false);
+  const [attachments, setAttachments] = useState<LessonAttachment[]>([]);
+  const [uploadedVideoUrl, setUploadedVideoUrl] = useState('');
 
   useEffect(() => {
     const loadLesson = async () => {
@@ -45,6 +52,8 @@ export function LessonPlayerScreen({
       setErrorMessage('');
       setLesson(null);
       setIsCompleted(false);
+      setAttachments([]);
+      setUploadedVideoUrl('');
 
       const { data, error } = await supabase
         .from('lessons')
@@ -74,6 +83,53 @@ export function LessonPlayerScreen({
       }
 
       setLesson(data);
+
+      const { data: attachmentData, error: attachmentError } =
+        await supabase
+          .from('lesson_attachments')
+          .select('id, lesson_id, file_name, content_type, size_bytes, created_at')
+          .eq('lesson_id', data.id)
+          .order('created_at', { ascending: true });
+
+      if (attachmentError) {
+        console.error('Erro ao carregar materiais da aula:', attachmentError);
+        setErrorMessage(
+          `Não foi possível carregar os materiais da aula: ${attachmentError.message}`
+        );
+        setLoading(false);
+        return;
+      }
+
+      setAttachments(attachmentData || []);
+
+      if (data.video_url?.startsWith('r2-file:')) {
+        const attachmentId = data.video_url.slice('r2-file:'.length);
+        const videoAttachment = (attachmentData || []).find(
+          (attachment) =>
+            attachment.id === attachmentId &&
+            attachment.content_type.startsWith('video/')
+        );
+
+        if (!videoAttachment) {
+          setErrorMessage('O vídeo enviado para esta aula não foi encontrado.');
+          setLoading(false);
+          return;
+        }
+
+        try {
+          setUploadedVideoUrl(
+            await createLessonVideoPlaybackUrl(videoAttachment.id)
+          );
+        } catch (error) {
+          setErrorMessage(
+            error instanceof Error
+              ? error.message
+              : 'Não foi possível carregar o vídeo da aula.'
+          );
+          setLoading(false);
+          return;
+        }
+      }
 
       const { data: userData, error: userError } =
         await supabase.auth.getUser();
@@ -200,6 +256,21 @@ export function LessonPlayerScreen({
     setSavingProgress(false);
   };
 
+  const handleDownloadAttachment = async (
+    attachment: LessonAttachment
+  ) => {
+    setErrorMessage('');
+    try {
+      await downloadLessonAttachment(attachment);
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : 'Não foi possível baixar o material.'
+      );
+    }
+  };
+
   const isDark = theme === 'dark';
 
   return (
@@ -258,7 +329,26 @@ export function LessonPlayerScreen({
               {lesson.title}
             </h1>
 
-            {lesson.video_url && (
+            {lesson.video_url?.startsWith('r2-file:') ? (
+              <div className="mb-8 aspect-video overflow-hidden rounded-xl bg-black">
+                {uploadedVideoUrl ? (
+                  <video
+                    className="h-full w-full"
+                    src={uploadedVideoUrl}
+                    controls
+                    playsInline
+                    preload="metadata"
+                    aria-label={`Vídeo da aula ${lesson.title}`}
+                  >
+                    Seu navegador não oferece suporte à reprodução deste vídeo.
+                  </video>
+                ) : (
+                  <div className="flex h-full items-center justify-center text-sm text-gray-400">
+                    Preparando vídeo...
+                  </div>
+                )}
+              </div>
+            ) : lesson.video_url ? (
               <div className="aspect-video bg-black rounded-xl overflow-hidden mb-8">
                 <iframe
                   className="w-full h-full"
@@ -268,7 +358,7 @@ export function LessonPlayerScreen({
                   allowFullScreen
                 />
               </div>
-            )}
+            ) : null}
 
             {lesson.description && (
               <div className="mb-8">
@@ -292,6 +382,32 @@ export function LessonPlayerScreen({
                   {lesson.content}
                 </p>
               </div>
+            )}
+
+            {attachments.length > 0 && (
+              <section className="mb-8 rounded-xl border border-gray-800 bg-black/10 p-5">
+                <h2 className="mb-3 text-lg font-bold">
+                  Materiais para download
+                </h2>
+                <ul className="space-y-2">
+                  {attachments.map((attachment) => (
+                    <li key={attachment.id}>
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadAttachment(attachment)}
+                        className="flex w-full items-center justify-between gap-4 rounded-lg border border-gray-700 px-4 py-3 text-left transition hover:border-blue-500 hover:bg-blue-500/10"
+                      >
+                        <span className="truncate text-sm font-medium">
+                          {attachment.file_name}
+                        </span>
+                        <span className="shrink-0 text-xs text-blue-300">
+                          Baixar · {(attachment.size_bytes / 1024 / 1024).toFixed(1)} MB
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
             )}
 
             {lesson.duration_minutes !== null && (

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 
 type UserRole = 'student' | 'teacher';
+type Theme = 'dark' | 'light';
 
 interface RegisterScreenProps {
   onRegister: (
@@ -11,16 +12,21 @@ interface RegisterScreenProps {
   ) => Promise<void>;
 
   onNavigateToLogin: () => void;
+  theme: Theme;
+  onToggleTheme: () => void;
 }
 
 export function RegisterScreen({
   onRegister,
   onNavigateToLogin,
+  theme,
+  onToggleTheme,
 }: RegisterScreenProps) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<UserRole>('student');
+  const isDark = theme === 'dark';
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -34,26 +40,59 @@ export function RegisterScreen({
   };
 
   return (
-    <div className="min-h-screen bg-[#0b0e13] flex items-center justify-center px-4">
+    <div
+      className={`min-h-screen flex items-center justify-center px-4 py-10 transition-colors duration-300 ${
+        isDark ? 'bg-[#0b0e13] text-white' : 'bg-[#f4f7fb] text-slate-900'
+      }`}
+    >
       <div className="w-full max-w-md">
-        <div className="text-center mb-8">
-          <h1 className="text-4xl font-bold text-white mb-2">
+        <div className="mb-5 flex justify-end">
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            aria-label={isDark ? 'Ativar modo claro' : 'Ativar modo escuro'}
+            className={`rounded-full border px-4 py-2 text-sm font-semibold transition ${
+              isDark
+                ? 'border-gray-700 bg-[#181b22] text-gray-200 hover:border-blue-500'
+                : 'border-slate-200 bg-white text-slate-700 shadow-sm hover:border-blue-400'
+            }`}
+          >
+            {isDark ? '☀ Modo claro' : '☾ Modo escuro'}
+          </button>
+        </div>
+
+        <div className="mb-8 text-center">
+          <h1
+            className={`mb-2 text-4xl font-bold ${
+              isDark ? 'text-white' : 'text-slate-900'
+            }`}
+          >
             PRISMA
           </h1>
 
-          <p className="text-gray-400">
+          <p className={isDark ? 'text-gray-400' : 'text-slate-500'}>
             Crie sua conta
           </p>
         </div>
 
-        <div className="bg-[#212127] rounded-2xl p-8">
-          <h2 className="text-2xl font-bold text-white mb-6">
+        <div
+          className={`rounded-2xl border p-8 shadow-xl ${
+            isDark
+              ? 'border-gray-800 bg-[#171b23]'
+              : 'border-slate-200 bg-white shadow-slate-300/50'
+          }`}
+        >
+          <h2
+            className={`mb-6 text-2xl font-bold ${
+              isDark ? 'text-white' : 'text-slate-900'
+            }`}
+          >
             Cadastro
           </h2>
 
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label className="block text-sm text-gray-300 mb-2">
+              <label className={`mb-2 block text-sm ${isDark ? 'text-gray-300' : 'text-slate-700'}`}>
                 Nome
               </label>
 
@@ -62,12 +101,18 @@ export function RegisterScreen({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Seu nome"
-                className="w-full px-4 py-3 rounded-lg bg-[#0b0e13] border border-gray-700 text-white outline-none focus:border-blue-500"
+                required
+                autoComplete="name"
+                className={`w-full rounded-xl border px-4 py-3 outline-none focus:border-blue-500 ${
+                  isDark
+                    ? 'border-gray-700 bg-[#0d1016] text-white'
+                    : 'border-slate-200 bg-slate-50 text-slate-900'
+                }`}
               />
             </div>
 
             <div>
-              <label className="block text-sm text-gray-300 mb-2">
+              <label className={`mb-2 block text-sm ${isDark ? 'text-gray-300' : 'text-slate-700'}`}>
                 Email
               </label>
 
@@ -76,12 +121,18 @@ export function RegisterScreen({
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="seu@email.com"
-                className="w-full px-4 py-3 rounded-lg bg-[#0b0e13] border border-gray-700 text-white outline-none focus:border-blue-500"
+                required
+                autoComplete="email"
+                className={`w-full rounded-xl border px-4 py-3 outline-none focus:border-blue-500 ${
+                  isDark
+                    ? 'border-gray-700 bg-[#0d1016] text-white'
+                    : 'border-slate-200 bg-slate-50 text-slate-900'
+                }`}
               />
             </div>
 
             <div>
-              <label className="block text-sm text-gray-300 mb-2">
+              <label className={`mb-2 block text-sm ${isDark ? 'text-gray-300' : 'text-slate-700'}`}>
                 Senha
               </label>
 
@@ -90,12 +141,18 @@ export function RegisterScreen({
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Crie uma senha"
-                className="w-full px-4 py-3 rounded-lg bg-[#0b0e13] border border-gray-700 text-white outline-none focus:border-blue-500"
+                required
+                autoComplete="new-password"
+                className={`w-full rounded-xl border px-4 py-3 outline-none focus:border-blue-500 ${
+                  isDark
+                    ? 'border-gray-700 bg-[#0d1016] text-white'
+                    : 'border-slate-200 bg-slate-50 text-slate-900'
+                }`}
               />
             </div>
 
             <div>
-              <label className="block text-sm text-gray-300 mb-2">
+              <label className={`mb-2 block text-sm ${isDark ? 'text-gray-300' : 'text-slate-700'}`}>
                 Tipo de usuário
               </label>
 
@@ -104,7 +161,11 @@ export function RegisterScreen({
                 onChange={(e) =>
                   setRole(e.target.value as UserRole)
                 }
-                className="w-full px-4 py-3 rounded-lg bg-[#0b0e13] border border-gray-700 text-white outline-none"
+                className={`w-full rounded-xl border px-4 py-3 outline-none ${
+                  isDark
+                    ? 'border-gray-700 bg-[#0d1016] text-white'
+                    : 'border-slate-200 bg-slate-50 text-slate-900'
+                }`}
               >
                 <option value="student">Aluno</option>
                 <option value="teacher">Professor</option>
@@ -113,7 +174,7 @@ export function RegisterScreen({
 
             <button
               type="submit"
-              className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-lg transition"
+              className="w-full rounded-xl bg-blue-600 py-3 font-semibold text-white transition hover:bg-blue-700"
             >
               Criar conta
             </button>
@@ -121,7 +182,7 @@ export function RegisterScreen({
 
           <button
             onClick={onNavigateToLogin}
-            className="w-full mt-6 text-blue-400 hover:text-blue-300"
+            className="mt-6 w-full font-medium text-blue-500 hover:text-blue-400"
           >
             Já tenho uma conta
           </button>

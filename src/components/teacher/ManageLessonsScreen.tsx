@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react';
 
 import { supabase } from '../../lib/supabase';
+import {
+  deleteLessonAttachment,
+  downloadLessonAttachment,
+  LessonAttachment,
+  uploadLessonAttachment,
+} from '../../lib/platform';
 
 interface ManageLessonsScreenProps {
   moduleId: string;
@@ -18,6 +24,25 @@ interface Lesson {
   order: number;
   duration_minutes: number | null;
   created_at: string;
+}
+
+const MAX_VIDEO_SIZE = 25 * 1024 * 1024;
+const VIDEO_EXTENSIONS = new Set(['mp4', 'webm', 'ogg', 'mov', 'm4v']);
+const VIDEO_MIME_TYPES = new Set([
+  'video/mp4',
+  'video/webm',
+  'video/ogg',
+  'video/quicktime',
+  'video/x-m4v',
+]);
+
+function isSupportedVideo(file: File) {
+  const extension = file.name.split('.').pop()?.toLowerCase();
+  return Boolean(
+    extension &&
+      VIDEO_EXTENSIONS.has(extension) &&
+      (!file.type || VIDEO_MIME_TYPES.has(file.type))
+  );
 }
 
 export function ManageLessonsScreen({
@@ -50,10 +75,19 @@ export function ManageLessonsScreen({
   const [newLessonVideoUrl, setNewLessonVideoUrl] =
     useState('');
 
+  const [videoSource, setVideoSource] =
+    useState<'url' | 'upload'>('url');
+
+  const [newLessonVideoFile, setNewLessonVideoFile] =
+    useState<File | null>(null);
+
   const [newLessonDuration, setNewLessonDuration] =
     useState('');
 
   const [isSaving, setIsSaving] = useState(false);
+  const [attachments, setAttachments] = useState<LessonAttachment[]>([]);
+  const [uploadingLessonId, setUploadingLessonId] = useState('');
+  const [attachmentError, setAttachmentError] = useState('');
 
   useEffect(() => {
     const loadLessons = async () => {
@@ -97,17 +131,111 @@ export function ManageLessonsScreen({
       }
 
       setLessons(data || []);
+
+      if (data?.length) {
+        const { data: attachmentData, error: attachmentLoadError } =
+          await supabase
+            .from('lesson_attachments')
+            .select('id, lesson_id, file_name, content_type, size_bytes, created_at')
+            .in(
+              'lesson_id',
+              data.map((lesson) => lesson.id)
+            )
+            .order('created_at', { ascending: true });
+
+        if (attachmentLoadError) {
+          console.error('Erro ao carregar materiais:', attachmentLoadError);
+          setErrorMessage(
+            `Não foi possível carregar os materiais das aulas: ${attachmentLoadError.message}`
+          );
+          setLoading(false);
+          return;
+        }
+
+        setAttachments(attachmentData || []);
+      } else {
+        setAttachments([]);
+      }
+
       setLoading(false);
     };
 
     loadLessons();
   }, [moduleId]);
 
+  const handleUploadAttachment = async (
+    lesson: Lesson,
+    file: File
+  ) => {
+    setAttachmentError('');
+    if (file.size > 25 * 1024 * 1024) {
+      setAttachmentError('O arquivo deve ter até 25 MB.');
+      return;
+    }
+
+    setUploadingLessonId(lesson.id);
+    try {
+      const attachment = await uploadLessonAttachment(
+        moduleId,
+        lesson.id,
+        file
+      );
+      setAttachments((previous) => [...previous, attachment]);
+    } catch (error) {
+      setAttachmentError(
+        error instanceof Error
+          ? error.message
+          : 'Não foi possível enviar o material.'
+      );
+    } finally {
+      setUploadingLessonId('');
+    }
+  };
+
+  const handleDownloadAttachment = async (
+    attachment: LessonAttachment
+  ) => {
+    setAttachmentError('');
+    try {
+      await downloadLessonAttachment(attachment);
+    } catch (error) {
+      setAttachmentError(
+        error instanceof Error
+          ? error.message
+          : 'Não foi possível baixar o material.'
+      );
+    }
+  };
+
+  const handleDeleteAttachment = async (
+    attachment: LessonAttachment
+  ) => {
+    if (!confirm(`Remover o material "${attachment.file_name}"?`)) {
+      return;
+    }
+
+    setAttachmentError('');
+    try {
+      await deleteLessonAttachment(attachment.id);
+      setAttachments((previous) =>
+        previous.filter((item) => item.id !== attachment.id)
+      );
+    } catch (error) {
+      setAttachmentError(
+        error instanceof Error
+          ? error.message
+          : 'Não foi possível remover o material.'
+      );
+    }
+  };
+
   const clearForm = () => {
     setNewLessonTitle('');
     setNewLessonDescription('');
     setNewLessonContent('');
     setNewLessonVideoUrl('');
+    setVideoSource('url');
+    setNewLessonVideoFile(null);
     setNewLessonDuration('');
 
     setEditingLessonId('');
@@ -123,6 +251,23 @@ export function ManageLessonsScreen({
 
     if (!moduleId) {
       alert('Módulo não identificado.');
+      return;
+    }
+
+    if (
+      videoSource === 'upload' &&
+      (!newLessonVideoFile || !isSupportedVideo(newLessonVideoFile))
+    ) {
+      alert('Selecione um vídeo MP4, WebM, OGG, MOV ou M4V válido.');
+      return;
+    }
+
+    if (
+      videoSource === 'upload' &&
+      newLessonVideoFile &&
+      newLessonVideoFile.size > MAX_VIDEO_SIZE
+    ) {
+      alert('O vídeo deve ter até 25 MB.');
       return;
     }
 
@@ -170,7 +315,9 @@ export function ManageLessonsScreen({
         content:
           newLessonContent.trim() || null,
         video_url:
-          newLessonVideoUrl.trim() || null,
+          videoSource === 'url'
+            ? newLessonVideoUrl.trim() || null
+            : null,
         order: nextOrder,
         duration_minutes: durationMinutes,
       })
@@ -201,11 +348,55 @@ export function ManageLessonsScreen({
       ]);
     }
 
+    let videoUploadError = '';
+    if (newLessonVideoFile) {
+      try {
+        const attachment = await uploadLessonAttachment(
+          moduleId,
+          data.id,
+          newLessonVideoFile
+        );
+        setAttachments((previous) => [...previous, attachment]);
+
+        const videoUrl = `r2-file:${attachment.id}`;
+        const { data: updatedLesson, error: linkError } =
+          await supabase
+            .from('lessons')
+            .update({ video_url: videoUrl })
+            .eq('id', data.id)
+            .select(
+              'id, module_id, title, description, content, video_url, order, duration_minutes, created_at'
+            )
+            .single();
+
+        if (linkError) {
+          throw new Error(linkError.message);
+        }
+
+        setLessons((previousLessons) =>
+          previousLessons.map((lesson) =>
+            lesson.id === data.id ? updatedLesson : lesson
+          )
+        );
+      } catch (error) {
+        videoUploadError =
+          error instanceof Error
+            ? error.message
+            : 'Erro inesperado ao enviar o vídeo.';
+      }
+    }
+
     clearForm();
 
     setIsSaving(false);
 
-    alert('Aula criada com sucesso!');
+    if (videoUploadError) {
+      setAttachmentError(
+        `A aula foi criada, mas o vídeo não pôde ser enviado ou vinculado: ${videoUploadError}`
+      );
+    } else {
+      alert('Aula criada com sucesso!');
+    }
   };
 
   const handleStartEditing = (
@@ -224,8 +415,16 @@ export function ManageLessonsScreen({
     );
 
     setNewLessonVideoUrl(
-      lesson.video_url || ''
+      lesson.video_url?.startsWith('r2-file:')
+        ? ''
+        : lesson.video_url || ''
     );
+    setVideoSource(
+      lesson.video_url?.startsWith('r2-file:')
+        ? 'upload'
+        : 'url'
+    );
+    setNewLessonVideoFile(null);
 
     setNewLessonDuration(
       lesson.duration_minutes !== null
@@ -245,6 +444,16 @@ export function ManageLessonsScreen({
 
     if (!newLessonTitle.trim()) {
       alert('Digite o nome da aula.');
+      return;
+    }
+
+    if (
+      videoSource === 'upload' &&
+      newLessonVideoFile &&
+      (!isSupportedVideo(newLessonVideoFile) ||
+        newLessonVideoFile.size > MAX_VIDEO_SIZE)
+    ) {
+      alert('Selecione um vídeo MP4, WebM, OGG, MOV ou M4V de até 25 MB.');
       return;
     }
 
@@ -282,7 +491,10 @@ export function ManageLessonsScreen({
         content:
           newLessonContent.trim() || null,
         video_url:
-          newLessonVideoUrl.trim() || null,
+          videoSource === 'url'
+            ? newLessonVideoUrl.trim() || null
+            : lessons.find((lesson) => lesson.id === editingLessonId)
+                ?.video_url || null,
         duration_minutes: durationMinutes,
       })
       .eq('id', editingLessonId)
@@ -316,22 +528,85 @@ export function ManageLessonsScreen({
       );
     }
 
+    let videoUploadError = '';
+    if (newLessonVideoFile) {
+      try {
+        const attachment = await uploadLessonAttachment(
+          moduleId,
+          editingLessonId,
+          newLessonVideoFile
+        );
+        setAttachments((previous) => [...previous, attachment]);
+        const videoUrl = `r2-file:${attachment.id}`;
+        const { data: updatedLesson, error: linkError } =
+          await supabase
+            .from('lessons')
+            .update({ video_url: videoUrl })
+            .eq('id', editingLessonId)
+            .select(
+              'id, module_id, title, description, content, video_url, order, duration_minutes, created_at'
+            )
+            .single();
+
+        if (linkError) {
+          throw new Error(linkError.message);
+        }
+
+        setLessons((previousLessons) =>
+          previousLessons.map((lesson) =>
+            lesson.id === editingLessonId ? updatedLesson : lesson
+          )
+        );
+      } catch (error) {
+        videoUploadError =
+          error instanceof Error
+            ? error.message
+            : 'Erro inesperado ao enviar o vídeo.';
+      }
+    }
+
     clearForm();
 
     setIsSaving(false);
 
-    alert('Aula atualizada com sucesso!');
+    if (videoUploadError) {
+      setAttachmentError(
+        `A aula foi atualizada, mas o vídeo não pôde ser enviado ou vinculado: ${videoUploadError}`
+      );
+    } else {
+      alert('Aula atualizada com sucesso!');
+    }
   };
 
   const handleDeleteLesson = async (
     lesson: Lesson
   ) => {
     const confirmed = confirm(
-      `Deseja realmente excluir a aula "${lesson.title}"?`
+      `Deseja realmente excluir a aula "${lesson.title}" e todos os seus materiais?`
     );
 
     if (!confirmed) {
       return;
+    }
+
+    setAttachmentError('');
+    const lessonAttachments = attachments.filter(
+      (attachment) => attachment.lesson_id === lesson.id
+    );
+    for (const attachment of lessonAttachments) {
+      try {
+        await deleteLessonAttachment(attachment.id);
+        setAttachments((previous) =>
+          previous.filter((item) => item.id !== attachment.id)
+        );
+      } catch (error) {
+        setAttachmentError(
+          error instanceof Error
+            ? `Não foi possível remover os materiais; a aula foi mantida. ${error.message}`
+            : 'Não foi possível remover os materiais; a aula foi mantida.'
+        );
+        return;
+      }
     }
 
     const { error } = await supabase
@@ -483,24 +758,90 @@ export function ManageLessonsScreen({
                 />
               </div>
 
-              <div>
-                <label className="block text-gray-300 mb-2 text-sm font-medium">
-                  URL do vídeo
-                </label>
+              <fieldset>
+                <legend className="mb-2 text-sm font-medium text-gray-300">
+                  Vídeo da aula
+                </legend>
+                <div className="mb-3 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVideoSource('url');
+                      setNewLessonVideoFile(null);
+                    }}
+                    disabled={isSaving}
+                    aria-pressed={videoSource === 'url'}
+                    className={`rounded-lg border px-4 py-2 text-sm font-medium transition ${
+                      videoSource === 'url'
+                        ? 'border-blue-500 bg-blue-500/15 text-blue-200'
+                        : 'border-gray-700 text-gray-400 hover:border-gray-500'
+                    }`}
+                  >
+                    Usar URL
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVideoSource('upload');
+                      setNewLessonVideoUrl('');
+                    }}
+                    disabled={isSaving}
+                    aria-pressed={videoSource === 'upload'}
+                    className={`rounded-lg border px-4 py-2 text-sm font-medium transition ${
+                      videoSource === 'upload'
+                        ? 'border-blue-500 bg-blue-500/15 text-blue-200'
+                        : 'border-gray-700 text-gray-400 hover:border-gray-500'
+                    }`}
+                  >
+                    Enviar arquivo
+                  </button>
+                </div>
 
-                <input
-                  type="url"
-                  value={newLessonVideoUrl}
-                  onChange={(e) =>
-                    setNewLessonVideoUrl(
-                      e.target.value
-                    )
-                  }
-                  placeholder="Ex: https://www.youtube.com/watch?v=..."
-                  disabled={isSaving}
-                  className="w-full px-4 py-3 rounded-xl bg-[#0b0e13] border border-gray-700 text-white focus:border-blue-500 focus:outline-none transition disabled:opacity-50"
-                />
-              </div>
+                {videoSource === 'url' ? (
+                  <input
+                    type="url"
+                    value={newLessonVideoUrl}
+                    onChange={(e) =>
+                      setNewLessonVideoUrl(e.target.value)
+                    }
+                    placeholder="Ex: https://www.youtube.com/watch?v=..."
+                    disabled={isSaving}
+                    className="w-full rounded-xl border border-gray-700 bg-[#0b0e13] px-4 py-3 text-white transition focus:border-blue-500 focus:outline-none disabled:opacity-50"
+                  />
+                ) : (
+                  <div className="rounded-xl border border-dashed border-gray-700 p-4">
+                    <input
+                      type="file"
+                      accept="video/mp4,video/webm,video/ogg,video/quicktime,video/x-m4v,.mp4,.webm,.ogg,.mov,.m4v"
+                      onChange={(event) => {
+                        setNewLessonVideoFile(
+                          event.target.files?.[0] || null
+                        );
+                        event.target.value = '';
+                      }}
+                      disabled={isSaving}
+                      className="block w-full text-sm text-gray-300 file:mr-4 file:rounded-lg file:border-0 file:bg-blue-600 file:px-4 file:py-2 file:font-semibold file:text-white hover:file:bg-blue-700"
+                    />
+                    <p className="mt-2 text-xs text-gray-500">
+                      MP4, WebM, OGG, MOV ou M4V · máximo 25 MB
+                    </p>
+                    {newLessonVideoFile && (
+                      <p className="mt-2 truncate text-sm text-blue-300">
+                        Selecionado: {newLessonVideoFile.name}
+                      </p>
+                    )}
+                    {isEditing &&
+                      lessons.find(
+                        (lesson) => lesson.id === editingLessonId
+                      )?.video_url?.startsWith('r2-file:') &&
+                      !newLessonVideoFile && (
+                        <p className="mt-2 text-xs text-gray-400">
+                          O vídeo atual será mantido. Selecione outro arquivo para substituí-lo.
+                        </p>
+                      )}
+                  </div>
+                )}
+              </fieldset>
 
               <div>
                 <label className="block text-gray-300 mb-2 text-sm font-medium">
@@ -553,6 +894,12 @@ export function ManageLessonsScreen({
 
               </div>
 
+            </div>
+          )}
+
+          {attachmentError && (
+            <div className="mb-5 rounded-xl border border-red-800 bg-red-900/20 p-4 text-sm text-red-300" role="alert">
+              {attachmentError}
             </div>
           )}
 
@@ -650,6 +997,56 @@ export function ManageLessonsScreen({
                             </span>
                           )}
 
+                        </div>
+
+                        <div className="mt-4 border-t border-gray-800 pt-4">
+                          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">
+                            Materiais da aula
+                          </p>
+                          <div className="flex flex-wrap items-center gap-3">
+                            {attachments
+                              .filter((attachment) => attachment.lesson_id === lesson.id)
+                              .map((attachment) => (
+                                <div
+                                  key={attachment.id}
+                                  className="flex items-center gap-2 rounded-lg border border-gray-700 px-3 py-2"
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDownloadAttachment(attachment)}
+                                    className="max-w-64 truncate text-sm text-blue-300 transition hover:text-blue-200"
+                                  >
+                                    ↓ {attachment.file_name}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteAttachment(attachment)}
+                                    className="rounded px-1 text-xs text-red-300 hover:bg-red-500/10"
+                                    aria-label={`Remover ${attachment.file_name}`}
+                                  >
+                                    Remover
+                                  </button>
+                                </div>
+                              ))}
+                            <label className="cursor-pointer rounded-lg border border-dashed border-blue-500/50 px-3 py-2 text-sm font-medium text-blue-300 transition hover:bg-blue-500/10">
+                              {uploadingLessonId === lesson.id
+                                ? 'Enviando arquivo...'
+                                : '+ Adicionar material'}
+                              <input
+                                type="file"
+                                className="sr-only"
+                                accept=".csv,.doc,.docx,.jpeg,.jpg,.mp3,.mp4,.pdf,.png,.ppt,.pptx,.txt,.webp,.xls,.xlsx,.zip"
+                                disabled={uploadingLessonId === lesson.id}
+                                onChange={(event) => {
+                                  const file = event.target.files?.[0];
+                                  if (file) {
+                                    void handleUploadAttachment(lesson, file);
+                                  }
+                                  event.target.value = '';
+                                }}
+                              />
+                            </label>
+                          </div>
                         </div>
 
                       </div>

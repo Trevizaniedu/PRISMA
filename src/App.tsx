@@ -49,12 +49,18 @@ function App() {
     useState<ScreenType>('login');
 
   const [theme, setTheme] =
-    useState<'dark' | 'light'>('dark');
+    useState<'dark' | 'light'>(() =>
+      localStorage.getItem('prisma-theme') === 'light'
+        ? 'light'
+        : 'dark'
+    );
 
   const toggleTheme = () => {
-    setTheme((prev) =>
-      prev === 'dark' ? 'light' : 'dark'
-    );
+    setTheme((previousTheme) => {
+      const nextTheme = previousTheme === 'dark' ? 'light' : 'dark';
+      localStorage.setItem('prisma-theme', nextTheme);
+      return nextTheme;
+    });
   };
 
   const [user, setUser] = useState<User>({
@@ -251,6 +257,8 @@ function App() {
     return (
       <LoginScreen
         onLogin={handleLogin}
+        theme={theme}
+        onToggleTheme={toggleTheme}
         onNavigateToRegister={() =>
           setCurrentScreen('register')
         }
@@ -265,6 +273,8 @@ function App() {
     return (
       <RegisterScreen
         onRegister={handleRegister}
+        theme={theme}
+        onToggleTheme={toggleTheme}
         onNavigateToLogin={() =>
           setCurrentScreen('login')
         }
@@ -275,6 +285,8 @@ function App() {
   if (currentScreen === 'recover_password') {
     return (
       <ForgotPasswordScreen
+        theme={theme}
+        onToggleTheme={toggleTheme}
         onNavigateToLogin={() =>
           setCurrentScreen('login')
         }
@@ -314,6 +326,7 @@ function App() {
       <CourseDetailsScreen
         courseId={selectedCourseId}
         courseTitle={selectedCourseTitle}
+        userId={user.id}
         onBack={() =>
           setCurrentScreen('student_dashboard')
         }

@@ -6,7 +6,7 @@ interface Course {
   title: string;
   description: string | null;
   image_url: string | null;
-  progress: number;
+  price_cents: number;
 }
 
 interface StudentDashboardScreenProps {
@@ -40,7 +40,7 @@ export function StudentDashboardScreen({
 
       const { data, error } = await supabase
         .from('courses')
-        .select('id, title, description, image_url')
+        .select('id, title, description, image_url, price_cents')
         .order('created_at', {
           ascending: false,
         });
@@ -63,7 +63,7 @@ export function StudentDashboardScreen({
           title: course.title,
           description: course.description,
           image_url: course.image_url,
-          progress: 0,
+          price_cents: course.price_cents ?? 0,
         }));
 
       setCourses(coursesFromDatabase);
@@ -173,7 +173,7 @@ export function StudentDashboardScreen({
         </div>
 
         <h3 className="text-2xl font-bold mb-6">
-          Meus Cursos
+          Catálogo de cursos
         </h3>
 
         {loading && (
@@ -237,6 +237,15 @@ export function StudentDashboardScreen({
                       {course.title}
                     </h4>
 
+                    <p className="text-blue-400 text-sm font-semibold mb-3">
+                      {course.price_cents === 0
+                        ? 'Gratuito'
+                        : (course.price_cents / 100).toLocaleString(
+                            'pt-BR',
+                            { style: 'currency', currency: 'BRL' }
+                          )}
+                    </p>
+
                     <p
                       className={`${textColorMuted} text-xs mb-5 leading-relaxed line-clamp-3`}
                     >
@@ -246,27 +255,6 @@ export function StudentDashboardScreen({
                   </div>
 
                   <div>
-                    <div className="mb-4">
-                      <div className="flex justify-between text-xs mb-1.5 font-medium">
-                        <span className={textColorMuted}>
-                          Progresso
-                        </span>
-
-                        <span className={textColorMain}>
-                          {course.progress}%
-                        </span>
-                      </div>
-
-                      <div className="w-full bg-gray-700/30 rounded-full h-2 overflow-hidden border border-gray-700/50">
-                        <div
-                          className="bg-blue-600 h-2 rounded-full transition-all duration-300"
-                          style={{
-                            width: `${course.progress}%`,
-                          }}
-                        />
-                      </div>
-                    </div>
-
                     <button
                       onClick={() =>
                         onSelectCourse(
@@ -276,7 +264,7 @@ export function StudentDashboardScreen({
                       }
                       className="w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-xl font-semibold text-sm transition shadow-lg shadow-blue-600/20"
                     >
-                      Acessar Curso
+                      Conhecer curso
                     </button>
                   </div>
                 </div>

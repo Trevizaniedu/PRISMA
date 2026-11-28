@@ -1,0 +1,8 @@
+name = "prisma-aprendizado-api"
+main = "src/index.js"
+compatibility_date = "2026-11-24"
+
+[[r2_buckets]]
+binding = "LESSON_FILES"
+bucket_name = "prisma-lesson-files"
+

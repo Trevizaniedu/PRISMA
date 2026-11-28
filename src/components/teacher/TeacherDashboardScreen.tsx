@@ -20,6 +20,7 @@ interface Course {
   description: string | null;
   image_url: string | null;
   created_at: string;
+  price_cents: number;
 }
 
 export function TeacherDashboardScreen({
@@ -47,7 +48,7 @@ export function TeacherDashboardScreen({
       const { data, error } = await supabase
         .from('courses')
         .select(
-          'id, title, description, image_url, created_at'
+          'id, title, description, image_url, created_at, price_cents'
         )
         .eq('teacher_id', userId)
         .order('created_at', {
@@ -118,37 +119,19 @@ export function TeacherDashboardScreen({
           Gerencie seus cursos e conteúdos.
         </p>
 
-        {/* ESTATÍSTICAS */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-8">
-          <div className="bg-[#212127] rounded-xl p-6">
-            <p className="text-gray-400">
-              Alunos
+        <div className="mb-8 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-gray-800 bg-gradient-to-r from-blue-600/10 to-transparent p-6">
+          <div>
+            <p className="text-sm text-gray-400">Visão geral</p>
+            <p className="mt-1 text-2xl font-bold">
+              {courses.length} {courses.length === 1 ? 'curso cadastrado' : 'cursos cadastrados'}
             </p>
-
-            <p className="text-3xl font-bold mt-2">
-              120
-            </p>
-          </div>
-
-          <div className="bg-[#212127] rounded-xl p-6">
-            <p className="text-gray-400">
-              Cursos ativos
-            </p>
-
-            <p className="text-3xl font-bold mt-2">
-              {courses.length}
+            <p className="mt-1 text-sm text-gray-500">
+              Organize aulas, módulos e materiais em um só lugar.
             </p>
           </div>
-
-          <div className="bg-[#212127] rounded-xl p-6">
-            <p className="text-gray-400">
-              Avaliação média
-            </p>
-
-            <p className="text-3xl font-bold mt-2">
-              4.9
-            </p>
-          </div>
+          <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300">
+            Painel do professor
+          </span>
         </div>
 
         {/* BOTÃO CRIAR */}
@@ -231,6 +214,15 @@ export function TeacherDashboardScreen({
                     {course.title}
                   </h4>
 
+                  <p className="mt-2 text-sm font-semibold text-blue-300">
+                    {(course.price_cents ?? 0) === 0
+                      ? 'Gratuito'
+                      : ((course.price_cents ?? 0) / 100).toLocaleString(
+                          'pt-BR',
+                          { style: 'currency', currency: 'BRL' }
+                        )}
+                  </p>
+
                   {/* DESCRIÇÃO */}
                   <p className="text-gray-400 mt-2">
                     {course.description ||
@@ -259,11 +251,6 @@ export function TeacherDashboardScreen({
                       Gerenciar módulos
                     </button>
 
-                    <button
-                      className="bg-[#0b0e13] border border-gray-700 hover:border-blue-500 px-4 py-2 rounded-lg font-semibold"
-                    >
-                      Ver curso
-                    </button>
                   </div>
                 </div>
               ))}
