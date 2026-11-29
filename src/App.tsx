@@ -144,6 +144,63 @@ function App() {
     }
   };
 
+  const handleTeacherLogin = async (
+    email: string,
+    password: string
+  ) => {
+    const { data, error } =
+      await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+
+    if (error) {
+      alert(`Erro ao entrar como professor: ${error.message}`);
+      return;
+    }
+
+    if (!data.user) {
+      alert('Usuário professor não encontrado.');
+      return;
+    }
+
+    const { data: profile, error: profileError } =
+      await supabase
+        .from('profiles')
+        .select('nome, email, role')
+        .eq('id', data.user.id)
+        .single();
+
+    if (profileError) {
+      alert(
+        `Usuário autenticado, mas o perfil não foi encontrado: ${profileError.message}`
+      );
+      return;
+    }
+
+    const mappedRole: UserRole =
+      profile.role === 'professor' || profile.role === 'teacher'
+        ? 'teacher'
+        : profile.role === 'admin'
+          ? 'admin'
+          : 'student';
+
+    if (mappedRole !== 'teacher' && mappedRole !== 'admin') {
+      alert('Esta conta não possui permissão de professor.');
+      return;
+    }
+
+    setUser({
+      id: data.user.id,
+      name: profile.nome,
+      email: profile.email,
+      role: 'teacher',
+      bio: 'Docente da plataforma PRISMA Aprendizado.',
+    });
+
+    setCurrentScreen('teacher_dashboard');
+  };
+
   const handleRegister = async (
     name: string,
     email: string,
@@ -257,6 +314,7 @@ function App() {
     return (
       <LoginScreen
         onLogin={handleLogin}
+        onTeacherLogin={handleTeacherLogin}
         theme={theme}
         onToggleTheme={toggleTheme}
         onNavigateToRegister={() =>

@@ -4,6 +4,7 @@ type Theme = 'dark' | 'light';
 
 interface LoginScreenProps {
   onLogin: (email: string, password: string) => Promise<void>;
+  onTeacherLogin: (email: string, password: string) => Promise<void>;
   onNavigateToRegister: () => void;
   onNavigateToForgotPassword: () => void;
   theme: Theme;
@@ -33,6 +34,7 @@ const featuredCourses = [
 
 export function LoginScreen({
   onLogin,
+  onTeacherLogin,
   onNavigateToRegister,
   onNavigateToForgotPassword,
   theme,
@@ -40,6 +42,12 @@ export function LoginScreen({
 }: LoginScreenProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+
+  const [isTeacherModalOpen, setIsTeacherModalOpen] = useState(false);
+  const [teacherEmail, setTeacherEmail] = useState('');
+  const [teacherPassword, setTeacherPassword] = useState('');
+  const [isSubmittingTeacher, setIsSubmittingTeacher] = useState(false);
+
   const isDark = theme === 'dark';
 
   const handleSubmit = async (e: FormEvent) => {
@@ -51,6 +59,22 @@ export function LoginScreen({
     }
 
     await onLogin(email, password);
+  };
+
+  const handleTeacherSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+
+    if (!teacherEmail || !teacherPassword) {
+      alert('Preencha o e-mail e a senha do professor.');
+      return;
+    }
+
+    setIsSubmittingTeacher(true);
+    try {
+      await onTeacherLogin(teacherEmail, teacherPassword);
+    } finally {
+      setIsSubmittingTeacher(false);
+    }
   };
 
   return (
@@ -308,6 +332,22 @@ export function LoginScreen({
             >
               Criar conta gratuita
             </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setTeacherEmail('');
+                setTeacherPassword('');
+                setIsTeacherModalOpen(true);
+              }}
+              className={`mt-3 w-full rounded-xl border py-3 font-semibold transition ${
+                isDark
+                  ? 'border-amber-500/30 bg-amber-500/10 text-amber-400 hover:border-amber-500 hover:bg-amber-500/20'
+                  : 'border-amber-300 bg-amber-50 text-amber-700 hover:border-amber-400 hover:bg-amber-100'
+              }`}
+            >
+              Entrar como Professor
+            </button>
           </div>
 
           <p
@@ -319,6 +359,108 @@ export function LoginScreen({
           </p>
         </section>
       </main>
+
+      {isTeacherModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4">
+          <div
+            className={`w-full max-w-md rounded-2xl border p-6 shadow-2xl ${
+              isDark
+                ? 'border-gray-800 bg-[#171b23] text-white'
+                : 'border-slate-200 bg-white text-slate-900'
+            }`}
+          >
+            <div className="mb-5">
+              <p className="text-xs font-bold uppercase tracking-wider text-amber-400">
+                Acesso Docente
+              </p>
+              <h3 className="mt-1 text-2xl font-bold">
+                Entrar como Professor
+              </h3>
+              <p
+                className={`mt-1 text-sm ${
+                  isDark ? 'text-gray-400' : 'text-slate-500'
+                }`}
+              >
+                Informe o e-mail e a senha da sua conta de professor.
+              </p>
+            </div>
+
+            <form onSubmit={handleTeacherSubmit} className="space-y-4">
+              <div>
+                <label
+                  htmlFor="teacher-email"
+                  className={`mb-1.5 block text-sm font-medium ${
+                    isDark ? 'text-gray-300' : 'text-slate-700'
+                  }`}
+                >
+                  E-mail do professor
+                </label>
+                <input
+                  id="teacher-email"
+                  type="email"
+                  autoComplete="email"
+                  value={teacherEmail}
+                  onChange={(e) => setTeacherEmail(e.target.value)}
+                  placeholder="professor@prisma.com"
+                  required
+                  className={`w-full rounded-xl border px-4 py-3 outline-none transition focus:border-amber-500 focus:ring-4 focus:ring-amber-500/10 ${
+                    isDark
+                      ? 'border-gray-700 bg-[#0d1016] text-white placeholder:text-gray-600'
+                      : 'border-slate-200 bg-slate-50 text-slate-900 placeholder:text-slate-400'
+                  }`}
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="teacher-password"
+                  className={`mb-1.5 block text-sm font-medium ${
+                    isDark ? 'text-gray-300' : 'text-slate-700'
+                  }`}
+                >
+                  Senha
+                </label>
+                <input
+                  id="teacher-password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={teacherPassword}
+                  onChange={(e) => setTeacherPassword(e.target.value)}
+                  placeholder="Digite sua senha"
+                  required
+                  className={`w-full rounded-xl border px-4 py-3 outline-none transition focus:border-amber-500 focus:ring-4 focus:ring-amber-500/10 ${
+                    isDark
+                      ? 'border-gray-700 bg-[#0d1016] text-white placeholder:text-gray-600'
+                      : 'border-slate-200 bg-slate-50 text-slate-900 placeholder:text-slate-400'
+                  }`}
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  disabled={isSubmittingTeacher}
+                  onClick={() => setIsTeacherModalOpen(false)}
+                  className={`rounded-xl border px-4 py-2.5 text-sm font-semibold transition ${
+                    isDark
+                      ? 'border-gray-700 text-gray-300 hover:bg-gray-800'
+                      : 'border-slate-200 text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingTeacher}
+                  className="rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-bold text-slate-950 transition hover:bg-amber-400 disabled:opacity-60"
+                >
+                  {isSubmittingTeacher ? 'Entrando...' : 'Entrar'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
